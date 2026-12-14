@@ -1,0 +1,6 @@
+{
+  "name": "AnimeTop",
+  "description": "Ranking de los mejores animes con recomendaciones personalizadas, tienda de merchandising y asistente Kitsu con Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

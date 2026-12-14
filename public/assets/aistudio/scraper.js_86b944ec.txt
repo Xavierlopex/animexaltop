@@ -1,0 +1,172 @@
+// scraper.js — Crea la base de datos de anime (data/animes.json) y la tienda (data/productos.json)
+// Fuente: API pública Jikan (datos de MyAnimeList). Sin claves y sin módulos extra (Node 18+).
+// Uso:  node scraper.js            -> 200 animes (8 páginas de 25)
+//       node scraper.js 400        -> 400 animes
+
+const fs = require("fs");
+const path = require("path");
+
+const TOTAL = parseInt(process.argv[2] || "200", 10);
+const POR_PAGINA = 25;
+const API = "https://api.jikan.moe/v4";
+const DATA_DIR = path.join(__dirname, "data");
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Traducción de géneros/temas más comunes
+const ES = {
+  Action: "Acción", Adventure: "Aventura", Comedy: "Comedia", Drama: "Drama",
+  Fantasy: "Fantasía", Horror: "Terror", Mystery: "Misterio", Romance: "Romance",
+  "Sci-Fi": "Ciencia ficción", "Slice of Life": "Recuentos de la vida", Sports: "Deportes",
+  Supernatural: "Sobrenatural", Suspense: "Suspense", "Award Winning": "Premiado",
+  Ecchi: "Ecchi", Gourmet: "Gastronomía", "Avant Garde": "Vanguardista",
+  "Boys Love": "Boys Love", "Girls Love": "Girls Love",
+  Military: "Militar", Historical: "Histórico", Psychological: "Psicológico",
+  School: "Escolar", "Martial Arts": "Artes marciales", Mecha: "Mecha", Music: "Música",
+  "Gore": "Gore", "Time Travel": "Viajes en el tiempo", Isekai: "Isekai", Samurai: "Samuráis",
+  Space: "Espacio", "Super Power": "Superpoderes", Vampire: "Vampiros", "Team Sports": "Deportes de equipo",
+  "Adult Cast": "Reparto adulto", Detective: "Detectives", "Love Polygon": "Triángulo amoroso",
+  Mythology: "Mitología", Parody: "Parodia", Survival: "Supervivencia", "Video Game": "Videojuegos",
+  Workplace: "Trabajo", "Strategy Game": "Juegos de estrategia", "Organized Crime": "Crimen organizado",
+  Shounen: "Shōnen", Seinen: "Seinen", Shoujo: "Shōjo", Josei: "Josei", Kids: "Infantil",
+};
+const tr = (n) => ES[n] || n;
+
+const ESTADO = { "Finished Airing": "Finalizado", "Currently Airing": "En emisión", "Not yet aired": "Próximamente" };
+
+async function pedir(url, intentos = 5) {
+  for (let i = 1; i <= intentos; i++) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": "AnimeTop-proyecto-curso" } });
+      if (res.status === 429) { console.log("  Límite de la API, esperando 3 s..."); await esperar(3000); continue; }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } catch (e) {
+      console.log(`  Error (${e.message}), reintento ${i}/${intentos}`);
+      await esperar(2000 * i);
+    }
+  }
+  throw new Error("No se pudo descargar " + url);
+}
+
+function limpiar(a) {
+  return {
+    id: a.mal_id,
+    titulo: a.title,
+    titulo_ingles: a.title_english || null,
+    titulo_japones: a.title_japanese || null,
+    imagen: a.images?.webp?.large_image_url || a.images?.jpg?.large_image_url || null,
+    nota: a.score,
+    votos: a.scored_by,
+    ranking: a.rank,
+    popularidad: a.popularity,
+    tipo: a.type,
+    episodios: a.episodes,
+    anio: a.year || (a.aired?.prop?.from?.year ?? null),
+    estado: ESTADO[a.status] || a.status,
+    generos: (a.genres || []).map((g) => tr(g.name)),
+    temas: (a.themes || []).map((g) => tr(g.name)),
+    demografia: (a.demographics || []).map((g) => tr(g.name)),
+    estudios: (a.studios || []).map((s) => s.name),
+    sinopsis: (a.synopsis || "").replace(/\[Written by MAL Rewrite\]/g, "").trim(),
+    trailer: a.trailer?.youtube_id || null,
+    url: a.url,
+  };
+}
+
+// ---------- Recomendaciones por contenido (géneros, temas, estudio, demografía) ----------
+function similitud(a, b) {
+  const set = (x) => new Set([...x.generos.map((g) => "g:" + g), ...x.temas.map((t) => "t:" + t), ...x.demografia.map((d) => "d:" + d)]);
+  const A = set(a), B = set(b);
+  let comun = 0;
+  for (const x of A) if (B.has(x)) comun++;
+  const union = new Set([...A, ...B]).size || 1;
+  let puntos = comun / union; // Jaccard
+  if (a.estudios.some((s) => b.estudios.includes(s))) puntos += 0.15;
+  puntos += ((b.nota || 0) - 7) * 0.03; // un empujón a los mejor valorados
+  return puntos;
+}
+
+function nombreBase(t) {
+  // Evita recomendar la temporada 2 del mismo anime
+  return t.toLowerCase()
+    .replace(/[:：].*$/, "")                                   // "Kaguya-sama: Ultra Romantic" -> "kaguya-sama"
+    .replace(/\b(season|part|movie|the final|final|second|third|2nd|3rd|\d+th)\b.*$/, "")
+    .replace(/[\s\d'°.!?]+$/, "")                              // "Gintama'" / "Haikyuu!! 3" -> base
+    .trim();
+}
+
+function calcularRecomendaciones(animes) {
+  for (const a of animes) {
+    const base = nombreBase(a.titulo);
+    a.recomendados = animes
+      .filter((b) => b.id !== a.id && nombreBase(b.titulo) !== base)
+      .map((b) => ({ id: b.id, base: nombreBase(b.titulo), p: similitud(a, b) }))
+      .sort((x, y) => y.p - x.p)
+      .filter((x, i, arr) => arr.findIndex((y) => y.base === x.base) === i) // una sola temporada de cada saga
+      .slice(0, 6)
+      .map((x) => x.id);
+  }
+}
+
+// ---------- Tienda: artículos inventados para cada anime ----------
+const PLANTILLAS = [
+  { tipo: "Figura", nombre: (t) => `Figura coleccionable ${t} (20 cm)`, precio: [34.99, 59.99] },
+  { tipo: "Póster", nombre: (t) => `Póster ${t} 50×70`, precio: [9.99, 14.99] },
+  { tipo: "Taza", nombre: (t) => `Taza cerámica ${t}`, precio: [11.99, 15.99] },
+  { tipo: "Sudadera", nombre: (t) => `Sudadera ${t} unisex`, precio: [29.99, 39.99] },
+  { tipo: "Camiseta", nombre: (t) => `Camiseta ${t}`, precio: [16.99, 22.99] },
+  { tipo: "Llavero", nombre: (t) => `Llavero acrílico ${t}`, precio: [4.99, 7.99] },
+  { tipo: "Manga", nombre: (t) => `Manga ${t} — Tomo 1`, precio: [8.5, 9.95] },
+];
+
+function generarProductos(animes) {
+  const productos = [];
+  let n = 1;
+  for (const a of animes) {
+    const t = a.titulo_ingles || a.titulo;
+    // 4 artículos por anime, elegidos de forma fija según su id (siempre salen los mismos)
+    const elegidas = PLANTILLAS.map((p, i) => ({ p, k: (a.id * (i + 7)) % 13 }))
+      .sort((x, y) => x.k - y.k).slice(0, 4).map((x) => x.p);
+    for (const p of elegidas) {
+      const [min, max] = p.precio;
+      const precio = Math.round((min + ((a.id % 10) / 10) * (max - min)) * 100) / 100;
+      productos.push({
+        id: "P" + String(n++).padStart(4, "0"),
+        anime_id: a.id,
+        tipo: p.tipo,
+        nombre: p.nombre(t),
+        precio,
+        stock: 5 + (a.id % 40),
+        imagen: a.imagen,
+      });
+    }
+  }
+  return productos;
+}
+
+(async () => {
+  console.log(`Descargando los ${TOTAL} animes mejor valorados de MyAnimeList (vía Jikan)...`);
+  const paginas = Math.ceil(TOTAL / POR_PAGINA);
+  const vistos = new Set();
+  let animes = [];
+  for (let p = 1; p <= paginas; p++) {
+    process.stdout.write(`  Página ${p}/${paginas}... `);
+    const json = await pedir(`${API}/top/anime?page=${p}&limit=${POR_PAGINA}&sfw=true`);
+    for (const a of json.data || []) {
+      if (vistos.has(a.mal_id)) continue;
+      vistos.add(a.mal_id);
+      animes.push(limpiar(a));
+    }
+    console.log(`ok (${animes.length})`);
+    await esperar(1100); // Jikan permite ~3 peticiones/seg y 60/min: vamos con calma
+  }
+  animes = animes.slice(0, TOTAL);
+  calcularRecomendaciones(animes);
+  const productos = generarProductos(animes);
+
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(path.join(DATA_DIR, "animes.json"), JSON.stringify(animes, null, 2));
+  fs.writeFileSync(path.join(DATA_DIR, "productos.json"), JSON.stringify(productos, null, 2));
+  console.log(`\nListo: ${animes.length} animes en data/animes.json y ${productos.length} productos en data/productos.json`);
+})().catch((e) => { console.error("Error:", e.message); process.exit(1); });

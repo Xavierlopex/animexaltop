@@ -1,0 +1,185 @@
+// server.js — AnimeTop: tienda de anime + recomendador + chatbot con Gemini (Google AI Studio)
+// Sin módulos extra: solo Node 18+.  Arranque:  node server.js  ->  http://localhost:3000
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+
+// ---------- Configuración (.env opcional) ----------
+const envPath = path.join(__dirname, ".env");
+if (fs.existsSync(envPath)) {
+  for (const linea of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const m = linea.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+const PORT = process.env.PORT || 3000;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+
+// ---------- Datos ----------
+function cargar(nombre) {
+  const f = path.join(__dirname, "data", nombre);
+  if (!fs.existsSync(f)) {
+    console.error(`Falta data/${nombre}. Ejecuta primero:  node scraper.js`);
+    process.exit(1);
+  }
+  return JSON.parse(fs.readFileSync(f, "utf8"));
+}
+const animes = cargar("animes.json");
+const productos = cargar("productos.json");
+const porId = new Map(animes.map((a) => [a.id, a]));
+
+const resumen = (a) => ({
+  id: a.id, titulo: a.titulo, titulo_ingles: a.titulo_ingles, imagen: a.imagen, nota: a.nota,
+  ranking: a.ranking, tipo: a.tipo, episodios: a.episodios, anio: a.anio, generos: a.generos,
+});
+
+// Catálogo compacto que se le pasa a Gemini como contexto (una línea por anime)
+const catalogoTexto = animes
+  .map((a) => `#${a.id} | ${a.titulo}${a.titulo_ingles && a.titulo_ingles !== a.titulo ? " / " + a.titulo_ingles : ""} | nota ${a.nota} | ${a.tipo}, ${a.episodios ?? "?"} eps, ${a.anio ?? "?"} | ${[...a.generos, ...a.temas].join(", ")} | ${a.estudios.join(", ")}`)
+  .join("\n");
+
+const INSTRUCCIONES = `Eres "Kitsu", el asistente de AnimeTop, una tienda online de artículos de anime.
+Respondes SIEMPRE en español, en tono cercano y breve (máximo 6-8 líneas salvo que pidan más).
+Tu trabajo: recomendar animes del catálogo, explicar de qué tratan, comparar y sugerir artículos de la tienda.
+Reglas:
+- Recomienda solo animes que estén en el CATÁLOGO de abajo. Escribe su título exactamente como aparece.
+- Si te preguntan por un anime que no está en el catálogo, dilo y sugiere uno parecido que sí esté.
+- Puedes mencionar que en la tienda hay figuras, pósters, tazas, sudaderas, camisetas, llaveros y manga de esos animes.
+- No inventes datos (notas, episodios, años): usa los del catálogo.
+
+CATÁLOGO (id | título | nota | formato | géneros y temas | estudio):
+${catalogoTexto}`;
+
+// ---------- Gemini ----------
+async function preguntarGemini(historial, animeActual) {
+  if (!GEMINI_API_KEY) throw new Error("Falta GEMINI_API_KEY en el archivo .env");
+  let sistema = INSTRUCCIONES;
+  if (animeActual) {
+    sistema += `\n\nEl usuario está viendo ahora mismo la ficha de "${animeActual.titulo}". Sinopsis (en inglés): ${animeActual.sinopsis.slice(0, 1200)}`;
+  }
+  const contents = historial.slice(-12).map((m) => ({
+    role: m.rol === "bot" ? "model" : "user",
+    parts: [{ text: String(m.texto).slice(0, 2000) }],
+  }));
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: sistema }] },
+        contents,
+        generationConfig: { temperature: 0.7 },
+      }),
+    }
+  );
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error?.message || "Error " + res.status + " de Gemini");
+  const partes = json.candidates?.[0]?.content?.parts || [];
+  return partes.filter((p) => !p.thought).map((p) => p.text || "").join("").trim() || "No he podido generar una respuesta.";
+}
+
+// Detecta qué animes del catálogo ha mencionado el bot, para enseñarlos como tarjetas
+function animesMencionados(texto) {
+  const t = texto.toLowerCase();
+  const encontrados = [];
+  for (const a of animes) {
+    const nombres = [a.titulo, a.titulo_ingles].filter((n) => n && n.length > 3);
+    if (nombres.some((n) => t.includes(n.toLowerCase()))) encontrados.push(resumen(a));
+    if (encontrados.length >= 4) break;
+  }
+  return encontrados;
+}
+
+// ---------- Utilidades HTTP ----------
+const TIPOS = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+
+function enviarJSON(res, codigo, datos) {
+  res.writeHead(codigo, { "Content-Type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(datos));
+}
+
+function leerCuerpo(req) {
+  return new Promise((resolve, reject) => {
+    let datos = "";
+    req.on("data", (c) => { datos += c; if (datos.length > 1e6) req.destroy(); });
+    req.on("end", () => { try { resolve(JSON.parse(datos || "{}")); } catch { reject(new Error("JSON no válido")); } });
+  });
+}
+
+function servirEstatico(req, res, ruta) {
+  const publico = path.join(__dirname, "public");
+  const archivo = path.normalize(path.join(publico, ruta === "/" ? "index.html" : ruta));
+  if (!archivo.startsWith(publico)) return enviarJSON(res, 403, { error: "Prohibido" });
+  fs.readFile(archivo, (err, contenido) => {
+    if (err) return enviarJSON(res, 404, { error: "No encontrado" });
+    res.writeHead(200, { "Content-Type": TIPOS[path.extname(archivo)] || "application/octet-stream" });
+    res.end(contenido);
+  });
+}
+
+// ---------- Rutas ----------
+const servidor = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const ruta = decodeURIComponent(url.pathname);
+
+  try {
+    // Lista de animes con búsqueda, filtro por género y orden
+    if (req.method === "GET" && ruta === "/api/animes") {
+      const q = (url.searchParams.get("q") || "").toLowerCase();
+      const genero = url.searchParams.get("genero") || "";
+      const orden = url.searchParams.get("orden") || "nota";
+      let lista = animes.filter((a) =>
+        (!q || [a.titulo, a.titulo_ingles, a.titulo_japones].some((n) => n && n.toLowerCase().includes(q))) &&
+        (!genero || a.generos.includes(genero) || a.temas.includes(genero)));
+      if (orden === "popularidad") lista = [...lista].sort((a, b) => (a.popularidad || 1e9) - (b.popularidad || 1e9));
+      else if (orden === "anio") lista = [...lista].sort((a, b) => (b.anio || 0) - (a.anio || 0));
+      else lista = [...lista].sort((a, b) => (b.nota || 0) - (a.nota || 0));
+      return enviarJSON(res, 200, lista.map(resumen));
+    }
+
+    // Lista de géneros para el filtro
+    if (req.method === "GET" && ruta === "/api/generos") {
+      const cuenta = {};
+      for (const a of animes) for (const g of a.generos) cuenta[g] = (cuenta[g] || 0) + 1;
+      return enviarJSON(res, 200, Object.entries(cuenta).sort((a, b) => b[1] - a[1]).map(([g]) => g));
+    }
+
+    // Ficha de un anime + animes recomendados + productos de ese anime y de los recomendados
+    const m = ruta.match(/^\/api\/animes\/(\d+)$/);
+    if (req.method === "GET" && m) {
+      const a = porId.get(Number(m[1]));
+      if (!a) return enviarJSON(res, 404, { error: "Anime no encontrado" });
+      const recomendados = a.recomendados.map((id) => porId.get(id)).filter(Boolean).map(resumen);
+      const suyos = productos.filter((p) => p.anime_id === a.id);
+      const relacionados = productos.filter((p) => a.recomendados.slice(0, 3).includes(p.anime_id)).slice(0, 6);
+      return enviarJSON(res, 200, { anime: a, recomendados, productos: suyos, productos_relacionados: relacionados });
+    }
+
+    // Catálogo de la tienda
+    if (req.method === "GET" && ruta === "/api/productos") {
+      return enviarJSON(res, 200, productos);
+    }
+
+    // Chat con Gemini
+    if (req.method === "POST" && ruta === "/api/chat") {
+      const { historial, anime_id } = await leerCuerpo(req);
+      if (!Array.isArray(historial) || !historial.length) return enviarJSON(res, 400, { error: "Falta el historial" });
+      const respuesta = await preguntarGemini(historial, anime_id ? porId.get(Number(anime_id)) : null);
+      return enviarJSON(res, 200, { respuesta, animes: animesMencionados(respuesta) });
+    }
+
+    if (req.method === "GET") return servirEstatico(req, res, ruta);
+    enviarJSON(res, 404, { error: "No encontrado" });
+  } catch (e) {
+    console.error(e.message);
+    enviarJSON(res, 500, { error: e.message });
+  }
+});
+
+servidor.listen(PORT, () => {
+  console.log(`AnimeTop en http://localhost:${PORT}  (${animes.length} animes, ${productos.length} productos)`);
+  console.log(GEMINI_API_KEY ? `Chat con Gemini activo (modelo ${GEMINI_MODEL})` : "AVISO: sin GEMINI_API_KEY el chat no funcionará. Ponla en el archivo .env");
+});

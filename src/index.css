@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background-color: #0f0d17;
+    color: #ece9f5;
+    line-height: 1.5;
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
