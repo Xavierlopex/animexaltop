@@ -3,6 +3,7 @@ import { AnimeCard } from "./components/AnimeCard";
 import { AnimeModal } from "./components/AnimeModal";
 import { CartDrawer } from "./components/CartDrawer";
 import { CheckoutModal } from "./components/CheckoutModal";
+import { DashboardView } from "./components/DashboardView";
 import { KitsuChat } from "./components/KitsuChat";
 import { TiendaView } from "./components/TiendaView";
 import type {
@@ -13,6 +14,14 @@ import type {
   LineaCarrito,
   Producto,
 } from "./types";
+
+type Vista = "ranking" | "tienda" | "dashboard";
+
+// La vista se refleja en la URL (#dashboard) para poder enlazarla directamente
+function vistaDesdeHash(): Vista {
+  const h = window.location.hash.slice(1);
+  return h === "tienda" || h === "dashboard" ? h : "ranking";
+}
 
 const STORAGE_KEY = "animexaltop_carrito";
 
@@ -64,7 +73,7 @@ export default function App() {
   const [genero, setGenero] = useState("");
   const [orden, setOrden] = useState("nota");
 
-  const [vista, setVista] = useState<"ranking" | "tienda">("ranking");
+  const [vista, setVista] = useState<Vista>(vistaDesdeHash);
   const [ficha, setFicha] = useState<FichaAnimeResponse | null>(null);
   const [cargandoFicha, setCargandoFicha] = useState(false);
 
@@ -79,6 +88,23 @@ export default function App() {
   } | null>(null);
 
   const rankingRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (vistaDesdeHash() !== vista) {
+      window.history.pushState(
+        null,
+        "",
+        vista === "ranking" ? window.location.pathname : `#${vista}`
+      );
+      window.scrollTo(0, 0);
+    }
+  }, [vista]);
+
+  useEffect(() => {
+    const alNavegar = () => setVista(vistaDesdeHash());
+    window.addEventListener("popstate", alNavegar);
+    return () => window.removeEventListener("popstate", alNavegar);
+  }, []);
 
   // Guardar carrito en localStorage
   useEffect(() => {
@@ -266,8 +292,8 @@ export default function App() {
     <div className="min-h-screen bg-[#0f0d17] text-[#ece9f5] flex flex-col">
       {/* Cabecera */}
       <header className="sticky top-0 z-20 bg-[#0f0d17]/92 backdrop-blur-md border-b border-[#2f2944]">
-        <div className="max-w-[1200px] mx-auto px-5 flex items-center justify-between gap-4 h-16">
-          <div className="flex items-center gap-6">
+        <div className="max-w-[1200px] mx-auto px-5 flex items-center justify-between gap-x-4 gap-y-1 min-h-16 py-2 flex-wrap">
+          <div className="contents sm:flex sm:items-center sm:gap-6">
             <button
               type="button"
               onClick={() => setVista("ranking")}
@@ -275,7 +301,7 @@ export default function App() {
             >
               Anime<span className="text-[#ff5c7a]">Xal</span>Top
             </button>
-            <nav className="flex items-center gap-2" aria-label="Navegación principal">
+            <nav className="order-last w-full sm:w-auto flex items-center gap-2" aria-label="Navegación principal">
               <button
                 type="button"
                 onClick={() => setVista("ranking")}
@@ -297,6 +323,17 @@ export default function App() {
                 }`}
               >
                 Tienda
+              </button>
+              <button
+                type="button"
+                onClick={() => setVista("dashboard")}
+                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                  vista === "dashboard"
+                    ? "text-[#ff5c7a] bg-[#231f33]"
+                    : "text-[#9a94b0] hover:text-[#ece9f5]"
+                }`}
+              >
+                Dashboard
               </button>
             </nav>
           </div>
@@ -320,6 +357,12 @@ export default function App() {
             cargandoCatalogo={estado.cargando}
             totalCatalogo={estado.total}
             onAddProducto={addProducto}
+            onOpenAnime={(id) => void abrirFicha(id)}
+          />
+        ) : vista === "dashboard" ? (
+          <DashboardView
+            cargados={estado.cargados}
+            cargandoCatalogo={estado.cargando}
             onOpenAnime={(id) => void abrirFicha(id)}
           />
         ) : (
@@ -504,7 +547,8 @@ export default function App() {
 
       <footer className="border-t border-[#2f2944] text-[#9a94b0] text-[0.8rem] pt-5 pb-24">
         <div className="max-w-[1200px] mx-auto px-5">
-          AnimeXalTop — Datos de MyAnimeList vía API Jikan. Artículos de ejemplo.
+          AnimeXalTop — Datos de {estado.fuente || "MyAnimeList (API Jikan) o AniList"}.
+          Artículos de ejemplo.
         </div>
       </footer>
 

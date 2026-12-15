@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, type Content } from "@google/genai";
+import type { Analisis, FiltrosDashboard } from "../src/analitica.ts";
 import { resumenAnime, type Anime, type AnimeResumen } from "./jikan.ts";
 
 export interface MensajeHistorial {
@@ -82,4 +83,38 @@ export async function preguntarKitsu(
   });
 
   return (response.text || "").trim() || "No he podido generar una respuesta.";
+}
+
+export async function analizarConGemini(
+  a: Analisis,
+  filtros: FiltrosDashboard,
+  fuente: string
+): Promise<string> {
+  const datos = {
+    fuente,
+    filtros,
+    titulos: a.total,
+    nota_media: Number(a.notaMedia.toFixed(2)),
+    audiencia_mediana: Math.round(a.audienciaMediana),
+    cuota_audiencia_10_mas_seguidos_pct: Math.round(a.cuotaTop10),
+    correlacion_nota_audiencia: a.correlacion?.toFixed(2) ?? null,
+    generos: a.generos.slice(0, 10),
+    decadas: a.decadas,
+    formatos: a.formatos,
+    estudios: a.estudios.slice(0, 6),
+    top_oportunidad: a.oportunidades
+      .slice(0, 8)
+      .map((o) => ({ titulo: o.titulo, nota: o.nota, audiencia: o.audiencia, indice: o.indice })),
+  };
+  const response = await getGeminiClient().models.generateContent({
+    model: MODEL_NAME,
+    contents: JSON.stringify(datos),
+    config: {
+      systemInstruction: `Eres "Kitsu", analista de AnimeXalTop. Recibes indicadores ya calculados de un catálogo de anime.
+Escribe en español, para el dueño de una tienda pequeña de merchandising, exactamente 3 párrafos cortos separados por una línea en blanco, sin markdown ni listas: 1) qué destaca en los datos, 2) qué compraría primero y por qué, 3) un límite de estos datos que debe tener en cuenta.
+Usa solo las cifras recibidas. No inventes ventas, precios ni causas. La audiencia mide interés en una comunidad online, no ventas. Si hay menos de 10 títulos, avisa de que la muestra es pequeña.`,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+    },
+  });
+  return (response.text || "").trim() || "No he podido generar el análisis.";
 }

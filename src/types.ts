@@ -72,6 +72,7 @@ export interface EstadoCarga {
   cargados: number;
   total: number;
   error: string | null;
+  fuente?: string | null;
 }
 
 export interface MensajeChat {

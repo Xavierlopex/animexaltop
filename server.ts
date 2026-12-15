@@ -11,6 +11,13 @@ import {
   type EstadoCarga,
 } from "./server/jikan.ts";
 import {
+  analizar,
+  filtrar,
+  type DashboardResponse,
+  type FilaDashboard,
+} from "./src/analitica.ts";
+import {
+  analizarConGemini,
   animesMencionados,
   preguntarKitsu,
   type MensajeHistorial,
@@ -105,6 +112,7 @@ app.get("/api/estado", (_req: Request, res: Response) => {
   res.json({
     ...estadoCarga,
     actualizadoEn: cache?.actualizadoEn ?? null,
+    fuente: cache?.fuente ?? null,
   });
 });
 
@@ -116,6 +124,7 @@ app.post("/api/recargar", (_req: Request, res: Response) => {
   res.json({
     ...estadoCarga,
     actualizadoEn: cache?.actualizadoEn ?? null,
+    fuente: cache?.fuente ?? null,
   });
 });
 
@@ -251,6 +260,68 @@ app.get("/api/productos", (req: Request, res: Response) => {
     paginas,
     pagina,
   });
+});
+
+// Datos del dashboard: una fila por anime con lo necesario para el análisis
+const filasDashboard = (data: CatalogoCache): FilaDashboard[] =>
+  data.animes.map((a) => ({
+    id: a.id,
+    titulo: a.titulo_ingles || a.titulo,
+    nota: a.nota,
+    audiencia: a.votos,
+    tipo: a.tipo,
+    anio: a.anio,
+    generos: a.generos,
+    estudios: a.estudios,
+  }));
+
+app.get("/api/dashboard", (_req: Request, res: Response) => {
+  const data = asegurarCatalogoVigente();
+  const respuesta: DashboardResponse = {
+    fuente: data?.fuente ?? "",
+    definicionAudiencia:
+      data?.fuente === "AniList"
+        ? "usuarios que tienen el título en su lista"
+        : "usuarios que han puntuado el título",
+    actualizadoEn: data?.actualizadoEn ?? null,
+    animes: data ? filasDashboard(data) : [],
+  };
+  return res.json(respuesta);
+});
+
+// Interpretación de los indicadores con Gemini (las cifras se calculan aquí)
+app.post("/api/dashboard/analisis", async (req: Request, res: Response) => {
+  const data = asegurarCatalogoVigente();
+  if (!data) {
+    return res.status(503).json({ error: "El catálogo aún se está cargando." });
+  }
+  try {
+    const texto = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : "");
+    const filtros = {
+      genero: texto(req.body?.genero),
+      formato: texto(req.body?.formato),
+      decada: texto(req.body?.decada),
+    };
+    const peso = Math.min(100, Math.max(0, Number(req.body?.peso ?? 60) || 0));
+    const filas = filtrar(filasDashboard(data), filtros);
+    if (filas.length === 0) {
+      return res.status(400).json({ error: "No hay títulos con esos filtros." });
+    }
+    const respuesta = await analizarConGemini(
+      analizar(filas, peso),
+      filtros,
+      data.fuente
+    );
+    return res.json({ respuesta });
+  } catch (err) {
+    console.error(
+      "Error en /api/dashboard/analisis:",
+      err instanceof Error ? err.message : String(err)
+    );
+    return res
+      .status(500)
+      .json({ error: "Kitsu no ha podido analizar los datos. Inténtalo de nuevo." });
+  }
 });
 
 // Chat con Gemini (Kitsu)

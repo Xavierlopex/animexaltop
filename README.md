@@ -1,6 +1,6 @@
 # AnimeXalTop
 
-**AnimeXalTop** es una aplicación web full-stack en español que reúne el ranking de los mejores animes con datos de MyAnimeList vía API Jikan, un motor de recomendaciones personalizadas (*«Si te gusta X, te recomendamos»*), una tienda de merchandising temático (sudaderas, pósters, manga, jarras y mochilas), un proceso de checkout en modo demostración y a **Kitsu**, un asistente conversacional impulsado por Gemini.
+**AnimeXalTop** es una aplicación web full-stack en español que reúne el ranking de los mejores animes con datos de MyAnimeList vía API Jikan (y AniList como respaldo), un **dashboard interactivo** que cruza calidad y demanda para decidir de qué títulos traer merchandising, un motor de recomendaciones personalizadas (*«Si te gusta X, te recomendamos»*), una tienda de merchandising temático (sudaderas, pósters, manga, jarras y mochilas), un proceso de checkout en modo demostración y a **Kitsu**, un asistente conversacional impulsado por Gemini.
 
 🌐 **Web publicada:** [https://animexaltop.ai.studio](https://animexaltop.ai.studio)
 
@@ -11,6 +11,7 @@
 | Funcionalidad | Descripción |
 | :--- | :--- |
 | **Podio Top 3 y Ranking completo** | Muestra los 3 animes mejor valorados en el podio y un ranking paginado de 20 en 20 con carga progresiva en segundo plano y caché de 24 horas en memoria. |
+| **Dashboard de oportunidades** | Cuadro de mando interactivo ([/#dashboard](https://animexaltop.ai.studio/#dashboard)): indicadores, géneros, décadas, estudios, dispersión nota-audiencia, índice de oportunidad con pesos ajustables, conclusiones automáticas, interpretación con Gemini y descarga en CSV. |
 | **Buscador, filtros y ordenación** | Búsqueda en tiempo real por título, filtro por géneros traducidos al español y ordenación por mejor nota, popularidad o año de estreno. |
 | **Recomendaciones *«Si te gusta X»*** | Calcula los 6 animes más afines por similitud de géneros, temas, demografía y estudio de animación, evitando repetir temporadas de la misma saga. |
 | **Ficha modal y merchandising** | Al seleccionar un anime se muestra su ficha completa, tráiler, recomendaciones y la sección *«Llévate algo de [anime]»* con sus 5 artículos (Sudadera con tallas S/M/L/XL, Póster, Manga Tomo 1, Jarra y Mochila). |
@@ -29,7 +30,8 @@
 | **Vite** | Entorno de desarrollo rápido y empaquetado de producción del cliente. |
 | **Express** | Servidor HTTP que expone la API REST, gestiona la caché y sirve la SPA. |
 | **Gemini API** | Motor de IA (`@google/genai`) ejecutado en el servidor para el asistente Kitsu. |
-| **Jikan** | API pública con datos de MyAnimeList para obtener el Top 200 de animes (con respaldo automático si Jikan no responde temporalmente). |
+| **Jikan** | API pública con datos de MyAnimeList para obtener el Top 200 de animes . |
+| **AniList** | API pública de respaldo: se usa automáticamente si Jikan no responde. La app indica siempre qué fuente está usando. |
 
 ---
 
@@ -67,6 +69,8 @@
 | `GET /api/generos` | — | Devuelve la lista de géneros ordenados por frecuencia en el catálogo. |
 | `GET /api/animes/:id` | `:id` (ID de anime) | Devuelve la ficha detallada del anime, sus 6 recomendaciones, sus 5 productos y productos relacionados. |
 | `GET /api/productos` | `?tipo=...&pagina=N` | Devuelve los artículos de la tienda paginados (20 por página) y filtrables por tipo (`Sudadera`, `Póster`, `Manga`, `Jarra`, `Mochila`). |
+| `GET /api/dashboard` | — | Devuelve los datos del análisis (nota, audiencia, formato, año, géneros y estudios), la fuente y la fecha de actualización. |
+| `POST /api/dashboard/analisis` | `{ genero, formato, decada, peso }` | Calcula los indicadores de esa selección y devuelve la interpretación de Gemini. |
 | `POST /api/chat` | `{ historial, anime_id }` | Envía la conversación al asistente Kitsu en el servidor (Gemini) y devuelve `{ respuesta, animes }`. |
 
 ---
@@ -86,12 +90,14 @@
 │   ├── App.tsx              # Componente principal, cabecera, podio, ranking y estado global
 │   ├── index.css            # Estilos base y configuración de Tailwind CSS
 │   ├── main.tsx             # Punto de entrada de React
+│   ├── analitica.ts         # Cálculo de indicadores, índice y conclusiones del dashboard
 │   ├── types.ts             # Tipos TypeScript compartidos en el cliente
 │   └── components/
 │       ├── AnimeCard.tsx    # Tarjeta de anime en el ranking y recomendaciones
 │       ├── AnimeModal.tsx   # Ficha modal con info, productos y recomendados
 │       ├── CartDrawer.tsx   # Panel lateral del carrito de compra
 │       ├── CheckoutModal.tsx# Checkout de 2 pasos en modo demostración
+│       ├── DashboardView.tsx# Cuadro de mando interactivo
 │       ├── KitsuChat.tsx    # Widget flotante del asistente Kitsu
 │       ├── ProductCard.tsx  # Tarjeta de producto con selector de talla en sudaderas
 │       └── TiendaView.tsx   # Vista completa de la tienda con filtros y paginación
@@ -105,7 +111,11 @@
 
 > **Modo demostración (Pago simulado):** El proceso de compra es únicamente una simulación educativa. Solo acepta las tarjetas de prueba `4242 4242 4242 4242` y `5555 5555 5555 4444`. **Los datos de tarjeta no se envían al servidor ni se guardan en ningún sitio** (tampoco en `localStorage` ni en la consola del navegador).
 
-> **Propiedad de los datos y artículos:** Los artículos de la tienda son ficticios y de ejemplo. Toda la información, puntuaciones, sinopsis e imágenes de los animes pertenecen a sus respectivos autores y propietarios de derechos, obtenidos a través de MyAnimeList.
+> **Propiedad de los datos y artículos:** Los artículos de la tienda son ficticios y de ejemplo. Toda la información, puntuaciones, sinopsis e imágenes de los animes pertenecen a sus respectivos autores y propietarios de derechos, obtenidos a través de MyAnimeList o AniList.
+
+### Cómo se calcula el índice de oportunidad
+
+Cada título recibe su percentil de audiencia y su percentil de nota dentro de la selección. El índice (0-100) es la media de ambos, por defecto con un 60 % de audiencia y un 40 % de nota. La audiencia mide interés en una comunidad online, **no ventas**.
 
 ---
 

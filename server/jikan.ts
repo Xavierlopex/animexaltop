@@ -46,11 +46,14 @@ export interface Producto {
   tallas?: string[];
 }
 
+export type FuenteDatos = "MyAnimeList (API Jikan)" | "AniList";
+
 export interface CatalogoCache {
   animes: Anime[];
   productos: Producto[];
   porId: Map<number, Anime>;
   catalogoTexto: string;
+  fuente: FuenteDatos;
   actualizadoEn: number;
 }
 
@@ -403,7 +406,10 @@ function generarProductos(animes: Anime[]): Producto[] {
   return productos;
 }
 
-function construirSnapshot(lista: Anime[]): CatalogoCache {
+function construirSnapshot(
+  lista: Anime[],
+  fuente: FuenteDatos = "MyAnimeList (API Jikan)"
+): CatalogoCache {
   const animes = lista.slice(0, TOTAL_ANIMES).map((a) => ({ ...a }));
   calcularRecomendaciones(animes);
   const productos = generarProductos(animes);
@@ -420,6 +426,7 @@ function construirSnapshot(lista: Anime[]): CatalogoCache {
     productos,
     porId,
     catalogoTexto,
+    fuente,
     actualizadoEn: Date.now(),
   };
 }
@@ -524,7 +531,10 @@ async function descargarDesdeAniList(
       item.anime.popularidad = idx + 1;
     });
 
-    ultimoSnapshot = construirSnapshot(rawList.map((x) => x.anime));
+    ultimoSnapshot = construirSnapshot(
+      rawList.map((x) => x.anime),
+      "AniList"
+    );
     onSnapshot(
       ultimoSnapshot,
       Math.min(ultimoSnapshot.animes.length, TOTAL_ANIMES),
@@ -532,7 +542,7 @@ async function descargarDesdeAniList(
     );
   }
 
-  return ultimoSnapshot ?? construirSnapshot([]);
+  return ultimoSnapshot ?? construirSnapshot([], "AniList");
 }
 
 export async function descargarCatalogoJikan(
