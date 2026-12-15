@@ -13,6 +13,7 @@ interface TiendaViewProps {
 const CHIPS_TIPO = [
   { label: "Todos", valor: "" },
   { label: "Sudaderas", valor: "Sudadera" },
+  { label: "Figuras", valor: "Figura" },
   { label: "Pósters", valor: "Póster" },
   { label: "Manga", valor: "Manga" },
   { label: "Jarras", valor: "Jarra" },
@@ -102,7 +103,7 @@ export function TiendaView({
         ) : null}
       </div>
       <p className="text-[#9a94b0] max-w-[640px] mb-6">
-        Sudaderas, pósters, manga tomo 1, jarras y mochilas de tus animes
+        Sudaderas, figuras, pósters, manga tomo 1, jarras y mochilas de tus animes
         favoritos. Haz clic en la imagen de cualquier artículo para abrir la
         ficha de su anime.
       </p>

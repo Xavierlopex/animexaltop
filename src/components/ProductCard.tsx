@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Backpack, BookOpen, Coffee, Frame, Shirt } from "lucide-react";
+import { Backpack, BookOpen, Coffee, Frame, Shirt, ToyBrick } from "lucide-react";
 import { formatearEuros, type Producto } from "../types";
 
 interface ProductCardProps {
@@ -15,6 +15,8 @@ function IconoTipo({ tipo }: { tipo: string }) {
   switch (tipo) {
     case "Sudadera":
       return <Shirt className={cls} />;
+    case "Figura":
+      return <ToyBrick className={cls} />;
     case "Póster":
       return <Frame className={cls} />;
     case "Manga":

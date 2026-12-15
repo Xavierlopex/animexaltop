@@ -165,6 +165,11 @@ const PLANTILLAS: Array<{
     tallas: ["S", "M", "L", "XL"],
   },
   {
+    tipo: "Figura",
+    nombre: (t: string) => `Figura coleccionable ${t}`,
+    precio: [24.99, 59.99] as const,
+  },
+  {
     tipo: "Póster",
     nombre: (t: string) => `Póster ${t} 50×70`,
     precio: [9.99, 14.99] as const,
@@ -383,7 +388,6 @@ function calcularRecomendaciones(animes: Anime[]): void {
 
 function generarProductos(animes: Anime[]): Producto[] {
   const productos: Producto[] = [];
-  let n = 1;
   for (const a of animes) {
     const t = a.titulo_ingles || a.titulo;
     for (let i = 0; i < PLANTILLAS.length; i++) {
@@ -392,7 +396,8 @@ function generarProductos(animes: Anime[]): Producto[] {
       const factor = ((a.id + i * 3) % 10) / 10;
       const precio = Math.round((min + factor * (max - min)) * 100) / 100;
       productos.push({
-        id: "P" + String(n++).padStart(4, "0"),
+        // Id estable: no cambia si se añaden tipos o se reordena el ranking
+        id: `${a.id}-${p.tipo.toLowerCase()}`,
         anime_id: a.id,
         tipo: p.tipo,
         nombre: p.nombre(t),

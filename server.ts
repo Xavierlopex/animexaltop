@@ -219,9 +219,10 @@ app.get("/api/animes/:id", (req: Request, res: Response) => {
 
   const productos = data.productos.filter((p) => p.anime_id === anime.id);
   const top3RecIds = anime.recomendados.slice(0, 3);
-  const productos_relacionados = data.productos
-    .filter((p) => top3RecIds.includes(p.anime_id))
-    .slice(0, 6);
+  // Dos artículos distintos de cada uno de los 3 primeros recomendados
+  const productos_relacionados = top3RecIds.flatMap((recId, i) =>
+    data.productos.filter((p) => p.anime_id === recId).slice(i * 2, i * 2 + 2)
+  );
 
   return res.json({
     anime,

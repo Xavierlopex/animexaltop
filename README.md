@@ -1,6 +1,6 @@
 # AnimeXalTop
 
-**AnimeXalTop** es una aplicación web full-stack en español que reúne el ranking de los mejores animes con datos de MyAnimeList vía API Jikan (y AniList como respaldo), un **dashboard interactivo** que cruza calidad y demanda para decidir de qué títulos traer merchandising, un motor de recomendaciones personalizadas (*«Si te gusta X, te recomendamos»*), una tienda de merchandising temático (sudaderas, pósters, manga, jarras y mochilas), un proceso de checkout en modo demostración y a **Kitsu**, un asistente conversacional impulsado por Gemini.
+**AnimeXalTop** es una aplicación web full-stack en español que reúne el ranking de los mejores animes con datos de MyAnimeList vía API Jikan (y AniList como respaldo), un **dashboard interactivo** que cruza calidad y demanda para decidir de qué títulos traer merchandising, un motor de recomendaciones personalizadas (*«Si te gusta X, te recomendamos»*), una tienda de merchandising temático (sudaderas, figuras, pósters, manga, jarras y mochilas), un proceso de checkout en modo demostración y a **Kitsu**, un asistente conversacional impulsado por Gemini.
 
 🌐 **Web publicada:** [https://animexaltop.ai.studio](https://animexaltop.ai.studio)
 
@@ -14,8 +14,8 @@
 | **Dashboard de oportunidades** | Se abre con el botón de la portada. Cuadro de mando interactivo por pestañas ([/#dashboard](https://animexaltop.ai.studio/#dashboard)): indicadores, géneros, décadas, estudios, dispersión nota-audiencia, índice de oportunidad con pesos ajustables, conclusiones automáticas, interpretación con Gemini y descarga en CSV. |
 | **Buscador, filtros y ordenación** | Búsqueda en tiempo real por título, filtro por géneros traducidos al español y ordenación por mejor nota, popularidad o año de estreno. |
 | **Recomendaciones *«Si te gusta X»*** | Calcula los 6 animes más afines por similitud de géneros, temas, demografía y estudio de animación, evitando repetir temporadas de la misma saga. |
-| **Ficha modal y merchandising** | Al seleccionar un anime se muestra su ficha completa, tráiler, recomendaciones y la sección *«Llévate algo de [anime]»* con sus 5 artículos (Sudadera con tallas S/M/L/XL, Póster, Manga Tomo 1, Jarra y Mochila). |
-| **Tienda AnimeXalTop** | Sección dedicada con todos los artículos del catálogo, chips para filtrar por tipo (*Sudaderas, Pósters, Manga, Jarras, Mochilas*) y paginación de 20 en 20. |
+| **Ficha modal y merchandising** | Al seleccionar un anime se muestra su ficha completa, tráiler, recomendaciones y la sección *«Llévate algo de [anime]»* con sus 6 artículos (Sudadera con tallas S/M/L/XL, Figura, Póster, Manga Tomo 1, Jarra y Mochila). |
+| **Tienda AnimeXalTop** | Sección dedicada con todos los artículos del catálogo, chips para filtrar por tipo (*Sudaderas, Figuras, Pósters, Manga, Jarras, Mochilas*) y paginación de 20 en 20. |
 | **Carrito y Checkout Demo** | Carrito persistido en `localStorage` (incluyendo talla en sudaderas) y flujo de compra en 2 pasos (envío + tarjeta de prueba con validación Luhn, caducidad y CVC). |
 | **Asistente Kitsu (Gemini)** | Chatbot flotante conectado a Gemini en el servidor con el catálogo completo como contexto y conocimiento de la ficha abierta, mostrando tarjetas clicables de los animes mencionados. |
 
@@ -67,8 +67,8 @@
 | :--- | :--- | :--- |
 | `GET /api/animes` | `?pagina=N&q=...&genero=...&orden=nota\|popularidad\|anio` | Devuelve el listado paginado (20 por página) con `{ animes, total, paginas, pagina }` aplicando búsqueda, género y orden sobre todo el catálogo. |
 | `GET /api/generos` | — | Devuelve la lista de géneros ordenados por frecuencia en el catálogo. |
-| `GET /api/animes/:id` | `:id` (ID de anime) | Devuelve la ficha detallada del anime, sus 6 recomendaciones, sus 5 productos y productos relacionados. |
-| `GET /api/productos` | `?tipo=...&pagina=N` | Devuelve los artículos de la tienda paginados (20 por página) y filtrables por tipo (`Sudadera`, `Póster`, `Manga`, `Jarra`, `Mochila`). |
+| `GET /api/animes/:id` | `:id` (ID de anime) | Devuelve la ficha detallada del anime, sus 6 recomendaciones, sus 6 productos y productos relacionados. |
+| `GET /api/productos` | `?tipo=...&pagina=N` | Devuelve los artículos de la tienda paginados (20 por página) y filtrables por tipo (`Sudadera`, `Figura`, `Póster`, `Manga`, `Jarra`, `Mochila`). |
 | `GET /api/dashboard` | — | Devuelve los datos del análisis (nota, audiencia, formato, año, géneros y estudios), la fuente y la fecha de actualización. |
 | `POST /api/dashboard/analisis` | `{ genero, formato, decada, peso }` | Calcula los indicadores de esa selección y devuelve la interpretación de Gemini. |
 | `POST /api/chat` | `{ historial, anime_id }` | Envía la conversación al asistente Kitsu en el servidor (Gemini) y devuelve `{ respuesta, animes }`. |
