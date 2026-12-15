@@ -1,5 +1,12 @@
 import { GoogleGenAI, ThinkingLevel, type Content } from "@google/genai";
-import type { Analisis, FiltrosDashboard } from "../src/analitica.ts";
+import {
+  formatearDecimal,
+  formatearMiles,
+  MIN_TITULOS_GRUPO,
+  type Analisis,
+  type FiltrosDashboard,
+  type Grupo,
+} from "../src/analitica.ts";
 import { resumenAnime, type Anime, type AnimeResumen } from "./jikan.ts";
 
 export interface MensajeHistorial {
@@ -25,7 +32,10 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-function construirInstrucciones(catalogoTexto: string, animeActual: Anime | null): string {
+function construirInstrucciones(
+  catalogoTexto: string,
+  animeActual: Anime | null,
+): string {
   let sistema = `Eres "Kitsu", el asistente de AnimeXalTop, una tienda online de artículos de anime.
 Respondes SIEMPRE en español, en tono cercano y breve (máximo 6-8 líneas salvo que pidan más).
 Tu trabajo: recomendar animes del catálogo, explicar de qué tratan, comparar y sugerir artículos de la tienda.
@@ -45,11 +55,16 @@ ${catalogoTexto}`;
   return sistema;
 }
 
-export function animesMencionados(texto: string, animes: Anime[]): AnimeResumen[] {
+export function animesMencionados(
+  texto: string,
+  animes: Anime[],
+): AnimeResumen[] {
   const t = texto.toLowerCase();
   const encontrados: AnimeResumen[] = [];
   for (const a of animes) {
-    const nombres = [a.titulo, a.titulo_ingles].filter((n): n is string => Boolean(n && n.length > 3));
+    const nombres = [a.titulo, a.titulo_ingles].filter((n): n is string =>
+      Boolean(n && n.length > 3),
+    );
     if (nombres.some((n) => t.includes(n.toLowerCase()))) {
       encontrados.push(resumenAnime(a));
     }
@@ -61,7 +76,7 @@ export function animesMencionados(texto: string, animes: Anime[]): AnimeResumen[
 export async function preguntarKitsu(
   historial: MensajeHistorial[],
   catalogoTexto: string,
-  animeActual: Anime | null
+  animeActual: Anime | null,
 ): Promise<string> {
   const ai = getGeminiClient();
   const systemInstruction = construirInstrucciones(catalogoTexto, animeActual);
@@ -88,33 +103,51 @@ export async function preguntarKitsu(
 export async function analizarConGemini(
   a: Analisis,
   filtros: FiltrosDashboard,
-  fuente: string
+  fuente: string,
 ): Promise<string> {
+  // Las cifras viajan ya en formato español para que Gemini solo las cite
+  const grupo = (x: Grupo) =>
+    `${x.nombre}: ${x.n} títulos (${Math.round(x.pct)} %), audiencia mediana ${formatearMiles(x.audiencia)}`;
   const datos = {
     fuente,
     filtros,
     titulos: a.total,
-    nota_media: Number(a.notaMedia.toFixed(2)),
-    audiencia_mediana: Math.round(a.audienciaMediana),
-    cuota_audiencia_10_mas_seguidos_pct: Math.round(a.cuotaTop10),
-    correlacion_nota_audiencia: a.correlacion?.toFixed(2) ?? null,
-    generos: a.generos.slice(0, 10),
-    decadas: a.decadas,
-    formatos: a.formatos,
-    estudios: a.estudios.slice(0, 6),
+    nota_media: formatearDecimal(a.notaMedia, 2),
+    audiencia_mediana: formatearMiles(a.audienciaMediana),
+    cuota_de_los_10_mas_seguidos: `${Math.round(a.cuotaTop10)} %`,
+    correlacion_nota_audiencia:
+      a.correlacion == null
+        ? "sin datos suficientes"
+        : formatearDecimal(a.correlacion, 2),
+    generos: a.generos.filter((x) => x.n >= MIN_TITULOS_GRUPO).map(grupo),
+    decadas: a.decadas.map(grupo),
+    formatos: a.formatos.map(grupo),
     top_oportunidad: a.oportunidades
       .slice(0, 8)
-      .map((o) => ({ titulo: o.titulo, nota: o.nota, audiencia: o.audiencia, indice: o.indice })),
+      .map(
+        (o) =>
+          `${o.titulo}: índice ${o.indice}, nota ${o.nota == null ? "-" : formatearDecimal(o.nota)}, audiencia ${formatearMiles(o.audiencia ?? 0)}`,
+      ),
   };
-  const response = await getGeminiClient().models.generateContent({
-    model: MODEL_NAME,
-    contents: JSON.stringify(datos),
-    config: {
-      systemInstruction: `Eres "Kitsu", analista de AnimeXalTop. Recibes indicadores ya calculados de un catálogo de anime.
-Escribe en español, para el dueño de una tienda pequeña de merchandising, exactamente 3 párrafos cortos separados por una línea en blanco, sin markdown ni listas: 1) qué destaca en los datos, 2) qué compraría primero y por qué, 3) un límite de estos datos que debe tener en cuenta.
-Usa solo las cifras recibidas. No inventes ventas, precios ni causas. La audiencia mide interés en una comunidad online, no ventas. Si hay menos de 10 títulos, avisa de que la muestra es pequeña.`,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-    },
-  });
-  return (response.text || "").trim() || "No he podido generar el análisis.";
+  const pedir = () =>
+    getGeminiClient().models.generateContent({
+      model: MODEL_NAME,
+      contents: JSON.stringify(datos),
+      config: {
+        systemInstruction: `Eres "Kitsu", analista de AnimeXalTop. Recibes indicadores ya calculados de un catálogo de anime.
+Escribe en español, sin saludar ni presentarte, para el dueño de una tienda pequeña de merchandising, exactamente 3 párrafos de 2 o 3 frases separados por una línea en blanco, sin markdown ni listas: 1) qué destaca en los datos, 2) qué compraría primero y por qué, 3) un límite de estos datos que debe tener en cuenta.
+Usa solo las cifras recibidas y cópialas con su mismo formato. No inventes ventas, precios ni causas. La audiencia mide interés en una comunidad online, no ventas. Si hay menos de 10 títulos, avisa de que la muestra es pequeña.`,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      },
+    });
+  // Un reintento: Gemini a veces tarda demasiado o responde vacío
+  for (let intento = 1; ; intento++) {
+    try {
+      const texto = ((await pedir()).text || "").trim();
+      if (texto) return texto;
+      throw new Error("Gemini ha devuelto una respuesta vacía");
+    } catch (err) {
+      if (intento >= 2) throw err;
+    }
+  }
 }

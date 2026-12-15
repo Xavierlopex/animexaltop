@@ -1,3 +1,4 @@
+import { ChartColumn } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimeCard } from "./components/AnimeCard";
 import { AnimeModal } from "./components/AnimeModal";
@@ -324,17 +325,6 @@ export default function App() {
               >
                 Tienda
               </button>
-              <button
-                type="button"
-                onClick={() => setVista("dashboard")}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  vista === "dashboard"
-                    ? "text-[#ff5c7a] bg-[#231f33]"
-                    : "text-[#9a94b0] hover:text-[#ece9f5]"
-                }`}
-              >
-                Dashboard
-              </button>
             </nav>
           </div>
           <button
@@ -364,6 +354,7 @@ export default function App() {
             cargados={estado.cargados}
             cargandoCatalogo={estado.cargando}
             onOpenAnime={(id) => void abrirFicha(id)}
+            onVolver={() => setVista("ranking")}
           />
         ) : (
           <>
@@ -378,6 +369,14 @@ export default function App() {
             Ranking basado en las notas de cientos de miles de fans. Abre
             cualquier anime para ver animes parecidos y su merchandising.
           </p>
+          <button
+            type="button"
+            onClick={() => setVista("dashboard")}
+            className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#1a1726] border border-[#ff5c7a] text-[#ece9f5] font-semibold hover:bg-[#231f33] transition-colors"
+          >
+            <ChartColumn size={18} aria-hidden="true" className="text-[#ff5c7a]" />
+            Ver dashboard de datos
+          </button>
 
           {/* Podio top 3 */}
           {podio.length > 0 ? (

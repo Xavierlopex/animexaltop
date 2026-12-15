@@ -19,7 +19,17 @@ interface DashboardViewProps {
   cargados: number;
   cargandoCatalogo: boolean;
   onOpenAnime: (id: number) => void;
+  onVolver: () => void;
 }
+
+const PESTANAS = [
+  { id: "resumen", nombre: "Resumen" },
+  { id: "generos", nombre: "Géneros" },
+  { id: "nota", nombre: "Nota y audiencia" },
+  { id: "epocas", nombre: "Épocas y estudios" },
+  { id: "indice", nombre: "Qué comprar" },
+] as const;
+type Pestana = (typeof PESTANAS)[number]["id"];
 
 const SIN_FILTROS: FiltrosDashboard = { genero: "", formato: "", decada: "" };
 
@@ -56,11 +66,21 @@ function Panel({
   );
 }
 
-function Kpi({ valor, nombre, nota }: { valor: string; nombre: string; nota: string }) {
+function Kpi({
+  valor,
+  nombre,
+  nota,
+}: {
+  valor: string;
+  nombre: string;
+  nota: string;
+}) {
   return (
     <div className="bg-[#1a1726] border border-[#2f2944] rounded-2xl p-4 min-w-0">
       <div className="text-[#9a94b0] text-sm">{nombre}</div>
-      <div className="text-[1.8rem] font-bold leading-tight mt-1 break-words">{valor}</div>
+      <div className="text-[1.8rem] font-bold leading-tight mt-1 break-words">
+        {valor}
+      </div>
       <div className="text-[#9a94b0] text-xs mt-1">{nota}</div>
     </div>
   );
@@ -94,7 +114,9 @@ function Barras({
                 }}
               />
             </span>
-            <span className="text-right tabular-nums">{formatearMiles(g[medida])}</span>
+            <span className="text-right tabular-nums">
+              {formatearMiles(g[medida])}
+            </span>
           </>
         );
         const clase =
@@ -144,9 +166,13 @@ function Dispersion({
   const notas = datos.map((f) => f.nota as number);
   const y0 = Math.floor((Math.min(...notas) - 0.05) * 10) / 10;
   const y1 = Math.ceil((Math.max(...notas) + 0.05) * 10) / 10;
-  const px = (v: number) => M.i + ((Math.log10(v) - x0) / (x1 - x0)) * (W - M.i - M.d);
+  const px = (v: number) =>
+    M.i + ((Math.log10(v) - x0) / (x1 - x0)) * (W - M.i - M.d);
   const py = (v: number) => H - M.b - ((v - y0) / (y1 - y0)) * (H - M.a - M.b);
-  const ticksX = Array.from({ length: Math.floor(x1) - x0 + 1 }, (_, i) => 10 ** (x0 + i));
+  const ticksX = Array.from(
+    { length: Math.floor(x1) - x0 + 1 },
+    (_, i) => 10 ** (x0 + i),
+  );
   const ticksY = Array.from({ length: 4 }, (_, i) => y0 + ((y1 - y0) * i) / 3);
 
   return (
@@ -166,23 +192,48 @@ function Dispersion({
         viewBox={`0 0 ${W} ${H}`}
         className="w-full h-auto"
         role="group"
-        aria-label="Dispersión de nota y audiencia. Los mismos datos están en la tabla de oportunidades."
+        aria-label="Dispersión de nota y audiencia. Los mismos datos están en el CSV de la sección Qué comprar."
         onMouseLeave={() => setActivo(null)}
       >
         {ticksY.map((t) => (
           <g key={t}>
-            <line x1={M.i} x2={W - M.d} y1={py(t)} y2={py(t)} stroke="#2f2944" />
-            <text x={M.i - 8} y={py(t) + 4} textAnchor="end" fontSize="12" fill="#9a94b0">
+            <line
+              x1={M.i}
+              x2={W - M.d}
+              y1={py(t)}
+              y2={py(t)}
+              stroke="#2f2944"
+            />
+            <text
+              x={M.i - 8}
+              y={py(t) + 4}
+              textAnchor="end"
+              fontSize="12"
+              fill="#9a94b0"
+            >
               {formatearDecimal(t, 1)}
             </text>
           </g>
         ))}
         {ticksX.map((t) => (
-          <text key={t} x={px(t)} y={H - M.b + 18} textAnchor="middle" fontSize="12" fill="#9a94b0">
+          <text
+            key={t}
+            x={px(t)}
+            y={H - M.b + 18}
+            textAnchor="middle"
+            fontSize="12"
+            fill="#9a94b0"
+          >
             {formatearMiles(t)}
           </text>
         ))}
-        <text x={(W + M.i) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="#9a94b0">
+        <text
+          x={(W + M.i) / 2}
+          y={H - 6}
+          textAnchor="middle"
+          fontSize="12"
+          fill="#9a94b0"
+        >
           Audiencia en usuarios (escala logarítmica)
         </text>
         {datos.map((f) => (
@@ -192,7 +243,12 @@ function Dispersion({
             onMouseEnter={() => setActivo(f)}
             onClick={() => onOpenAnime(f.id)}
           >
-            <circle cx={px(f.audiencia as number)} cy={py(f.nota as number)} r={11} fill="transparent" />
+            <circle
+              cx={px(f.audiencia as number)}
+              cy={py(f.nota as number)}
+              r={11}
+              fill="transparent"
+            />
             <circle
               cx={px(f.audiencia as number)}
               cy={py(f.nota as number)}
@@ -207,12 +263,15 @@ function Dispersion({
       <p className="text-sm min-h-[2.6rem]" aria-live="polite">
         {activo ? (
           <>
-            <b>{activo.titulo}</b>: nota {formatearDecimal(activo.nota as number)},{" "}
-            {formatearMiles(activo.audiencia as number)} usuarios, {activo.anio ?? "sin año"}
+            <b>{activo.titulo}</b>: nota{" "}
+            {formatearDecimal(activo.nota as number)},{" "}
+            {formatearMiles(activo.audiencia as number)} usuarios,{" "}
+            {activo.anio ?? "sin año"}
           </>
         ) : (
           <span className="text-[#9a94b0]">
-            Pasa el ratón por un punto para ver el título. Haz clic para abrir su ficha.
+            Pasa el ratón por un punto para ver el título. Haz clic para abrir
+            su ficha.
           </span>
         )}
       </p>
@@ -227,7 +286,16 @@ function descargarCsv(filas: Oportunidad[]) {
     return `"${s.replace(/"/g, '""')}"`;
   };
   const lineas = [
-    ["Título", "Índice", "Nota", "Audiencia", "Formato", "Año", "Géneros", "Estudios"],
+    [
+      "Título",
+      "Índice",
+      "Nota",
+      "Audiencia",
+      "Formato",
+      "Año",
+      "Géneros",
+      "Estudios",
+    ],
     ...filas.map((f) => [
       f.titulo,
       f.indice,
@@ -240,7 +308,9 @@ function descargarCsv(filas: Oportunidad[]) {
     ]),
   ];
   const csv = "﻿" + lineas.map((l) => l.map(celda).join(";")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const url = URL.createObjectURL(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+  );
   const a = document.createElement("a");
   a.href = url;
   a.download = "animexaltop-dashboard.csv";
@@ -252,12 +322,18 @@ export function DashboardView({
   cargados,
   cargandoCatalogo,
   onOpenAnime,
+  onVolver,
 }: DashboardViewProps) {
   const [datos, setDatos] = useState<DashboardResponse | null>(null);
   const [errorDatos, setErrorDatos] = useState(false);
   const [filtros, setFiltros] = useState<FiltrosDashboard>(SIN_FILTROS);
+  const [pestana, setPestana] = useState<Pestana>("resumen");
   const [peso, setPeso] = useState(PESO_AUDIENCIA);
-  const [informe, setInforme] = useState<{ clave: string; texto: string; error: boolean } | null>(null);
+  const [informe, setInforme] = useState<{
+    clave: string;
+    texto: string;
+    error: boolean;
+  } | null>(null);
   const [analizando, setAnalizando] = useState(false);
 
   useEffect(() => {
@@ -286,10 +362,12 @@ export function DashboardView({
   const a = useMemo(() => analizar(filas, peso), [filas, peso]);
   const opciones = useMemo(
     () => ({
-      generos: [...new Set(todas.flatMap((f) => f.generos))].sort((x, y) => x.localeCompare(y)),
+      generos: [...new Set(todas.flatMap((f) => f.generos))].sort((x, y) =>
+        x.localeCompare(y),
+      ),
       decadas: [...new Set(todas.map((f) => decadaDe(f.anio)))].sort(),
     }),
-    [todas]
+    [todas],
   );
   const demandaGeneros = useMemo(
     () =>
@@ -297,12 +375,14 @@ export function DashboardView({
         .filter((g) => g.n >= MIN_TITULOS_GRUPO)
         .sort((x, y) => y.audiencia - x.audiencia)
         .slice(0, 10),
-    [a]
+    [a],
   );
 
   const alternar = (campo: keyof FiltrosDashboard, valor: string) =>
     setFiltros((f) => ({ ...f, [campo]: f[campo] === valor ? "" : valor }));
-  const hayFiltros = Boolean(filtros.genero || filtros.formato || filtros.decada);
+  const hayFiltros = Boolean(
+    filtros.genero || filtros.formato || filtros.decada,
+  );
   const clave = JSON.stringify([filtros, peso]);
 
   const pedirInforme = async () => {
@@ -321,7 +401,11 @@ export function DashboardView({
         error: !res.ok,
       });
     } catch {
-      setInforme({ clave, texto: "No hay conexión con el servidor.", error: true });
+      setInforme({
+        clave,
+        texto: "No hay conexión con el servidor.",
+        error: true,
+      });
     } finally {
       setAnalizando(false);
     }
@@ -338,7 +422,14 @@ export function DashboardView({
   }
 
   return (
-    <div className="pt-12 pb-20">
+    <div className="pt-8 pb-20">
+      <button
+        type="button"
+        onClick={onVolver}
+        className="mb-4 text-sm font-semibold text-[#9a94b0] hover:text-[#ece9f5]"
+      >
+        ← Volver al ranking
+      </button>
       <h1 className="text-[clamp(1.8rem,4vw,2.6rem)] font-bold tracking-[-0.5px]">
         ¿Por qué animes apostar?
       </h1>
@@ -400,8 +491,16 @@ export function DashboardView({
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-            <Kpi valor={String(a.total)} nombre="Títulos analizados" nota={`de ${todas.length} en el catálogo`} />
-            <Kpi valor={formatearDecimal(a.notaMedia, 2)} nombre="Nota media" nota="sobre 10" />
+            <Kpi
+              valor={String(a.total)}
+              nombre="Títulos analizados"
+              nota={`de ${todas.length} en el catálogo`}
+            />
+            <Kpi
+              valor={formatearDecimal(a.notaMedia, 2)}
+              nombre="Nota media"
+              nota="sobre 10"
+            />
             <Kpi
               valor={formatearMiles(a.audienciaMediana)}
               nombre="Audiencia mediana"
@@ -414,140 +513,197 @@ export function DashboardView({
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Panel
-              titulo="Conclusiones"
-              ayuda="Se recalculan con cada filtro."
-              className="lg:col-span-2"
-            >
-              <ul className="list-disc pl-5 flex flex-col gap-2 max-w-[85ch]">
-                {conclusiones(a).map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
+          <div
+            role="group"
+            aria-label="Secciones del dashboard"
+            className="flex flex-wrap gap-2 mb-4"
+          >
+            {PESTANAS.map((t) => (
               <button
+                key={t.id}
                 type="button"
-                disabled={analizando}
-                onClick={() => void pedirInforme()}
-                className="mt-5 px-4 py-2.5 rounded-[10px] bg-[#ff5c7a] text-[#0f0d17] font-semibold disabled:opacity-60"
+                aria-pressed={pestana === t.id}
+                onClick={() => setPestana(t.id)}
+                className={`px-4 py-2 rounded-full text-sm font-semibold border transition-colors ${
+                  pestana === t.id
+                    ? "bg-[#ff5c7a] border-[#ff5c7a] text-[#0f0d17]"
+                    : "bg-[#1a1726] border-[#2f2944] hover:border-[#ff5c7a]"
+                }`}
               >
-                {analizando ? "Kitsu está analizando…" : "Pedir a Kitsu que lo interprete"}
+                {t.nombre}
               </button>
-              {informe && informe.clave === clave ? (
-                <div role={informe.error ? "alert" : "status"} className="mt-4 max-w-[85ch]">
-                  <p className="whitespace-pre-line">{informe.texto}</p>
-                  {informe.error ? null : (
-                    <p className="text-[#9a94b0] text-xs mt-2">
-                      Texto generado con Gemini a partir de los indicadores de esta página.
-                    </p>
-                  )}
-                </div>
-              ) : null}
-            </Panel>
+            ))}
+          </div>
 
-            <Panel titulo="Géneros más presentes" ayuda="Número de títulos. Haz clic para filtrar.">
-              <Barras
-                grupos={a.generos.slice(0, 10)}
-                medida="n"
-                seleccionado={filtros.genero}
-                onSelect={(g) => alternar("genero", g)}
-              />
-            </Panel>
-            <Panel
-              titulo="Géneros con más audiencia"
-              ayuda={`Usuarios del título mediano, en géneros con ${MIN_TITULOS_GRUPO} títulos o más.`}
-            >
-              {demandaGeneros.length > 0 ? (
-                <Barras
-                  grupos={demandaGeneros}
-                  medida="audiencia"
-                  seleccionado={filtros.genero}
-                  onSelect={(g) => alternar("genero", g)}
-                />
-              ) : (
-                <p className="text-[#9a94b0]">No hay géneros con títulos suficientes.</p>
-              )}
-            </Panel>
-
-            <Panel
-              titulo="Nota y audiencia"
-              ayuda="Arriba a la derecha están los títulos muy valorados y muy seguidos."
-              className="lg:col-span-2"
-            >
-              <Dispersion filas={a.oportunidades} onOpenAnime={onOpenAnime} />
-            </Panel>
-
-            <Panel titulo="Títulos por década" ayuda="Año de estreno. Haz clic para filtrar.">
-              <Barras
-                grupos={a.decadas}
-                medida="n"
-                seleccionado={filtros.decada}
-                onSelect={(d) => alternar("decada", d)}
-              />
-            </Panel>
-            <Panel titulo="Estudios con más títulos" ayuda="Los 8 primeros de la selección.">
-              <Barras grupos={a.estudios.slice(0, 8)} medida="n" />
-            </Panel>
-
-            <Panel
-              titulo="Índice de oportunidad"
-              ayuda="De 0 a 100: combina la posición de cada título en audiencia y en nota. Ajusta qué pesa más."
-              className="lg:col-span-2"
-            >
-              <div className="flex flex-wrap items-center gap-4 mb-4">
-                <label className="flex flex-wrap items-center gap-3 text-sm">
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={10}
-                    value={peso}
-                    onChange={(e) => setPeso(Number(e.target.value))}
-                    className="w-48 accent-[#ff5c7a]"
-                  />
-                  Audiencia {peso} % · Nota {100 - peso} %
-                </label>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {pestana === "resumen" ? (
+              <Panel
+                titulo="Conclusiones"
+                ayuda="Se recalculan con cada filtro."
+                className="lg:col-span-2"
+              >
+                <ul className="list-disc pl-5 flex flex-col gap-2 max-w-[85ch]">
+                  {conclusiones(a).map((c) => (
+                    <li key={c}>{c}</li>
+                  ))}
+                </ul>
                 <button
                   type="button"
-                  onClick={() => descargarCsv(a.oportunidades)}
-                  className="sm:ml-auto px-3.5 py-2 rounded-[10px] border border-[#2f2944] hover:border-[#ff5c7a] text-sm font-semibold"
+                  disabled={analizando}
+                  onClick={() => void pedirInforme()}
+                  className="mt-5 px-4 py-2.5 rounded-[10px] bg-[#ff5c7a] text-[#0f0d17] font-semibold disabled:opacity-60"
                 >
-                  Descargar CSV
+                  {analizando
+                    ? "Kitsu está analizando (unos 10 segundos)…"
+                    : "Pedir a Kitsu que lo interprete"}
                 </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[560px]">
-                  <thead className="text-[#9a94b0]">
-                    <tr className="border-b border-[#2f2944]">
-                      <th className="text-left font-semibold py-2">Anime</th>
-                      <th className="text-right font-semibold">Índice</th>
-                      <th className="text-right font-semibold">Nota</th>
-                      <th className="text-right font-semibold">Audiencia</th>
-                      <th className="text-right font-semibold">Año</th>
-                    </tr>
-                  </thead>
-                  <tbody className="tabular-nums">
-                    {a.oportunidades.slice(0, 12).map((o) => (
-                      <tr key={o.id} className="border-b border-[#2f2944]/60">
-                        <td className="py-2 pr-3">
-                          <button
-                            type="button"
-                            onClick={() => onOpenAnime(o.id)}
-                            className="text-left hover:text-[#ff5c7a] hover:underline"
-                          >
-                            {o.titulo}
-                          </button>
-                        </td>
-                        <td className="text-right font-bold">{o.indice}</td>
-                        <td className="text-right">{o.nota == null ? "-" : formatearDecimal(o.nota)}</td>
-                        <td className="text-right">{formatearMiles(o.audiencia ?? 0)}</td>
-                        <td className="text-right">{o.anio ?? "-"}</td>
+                {informe && informe.clave === clave ? (
+                  <div
+                    role={informe.error ? "alert" : "status"}
+                    className="mt-4 max-w-[85ch]"
+                  >
+                    <p className="whitespace-pre-line">{informe.texto}</p>
+                    {informe.error ? null : (
+                      <p className="text-[#9a94b0] text-xs mt-2">
+                        Texto generado con Gemini a partir de los indicadores de
+                        esta página.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+              </Panel>
+            ) : null}
+
+            {pestana === "generos" ? (
+              <>
+                <Panel
+                  titulo="Géneros más presentes"
+                  ayuda="Número de títulos. Haz clic para filtrar."
+                >
+                  <Barras
+                    grupos={a.generos.slice(0, 10)}
+                    medida="n"
+                    seleccionado={filtros.genero}
+                    onSelect={(g) => alternar("genero", g)}
+                  />
+                </Panel>
+                <Panel
+                  titulo="Géneros con más audiencia"
+                  ayuda={`Usuarios del título mediano, en géneros con ${MIN_TITULOS_GRUPO} títulos o más.`}
+                >
+                  {demandaGeneros.length > 0 ? (
+                    <Barras
+                      grupos={demandaGeneros}
+                      medida="audiencia"
+                      seleccionado={filtros.genero}
+                      onSelect={(g) => alternar("genero", g)}
+                    />
+                  ) : (
+                    <p className="text-[#9a94b0]">
+                      No hay géneros con títulos suficientes.
+                    </p>
+                  )}
+                </Panel>
+              </>
+            ) : null}
+
+            {pestana === "nota" ? (
+              <Panel
+                titulo="Nota y audiencia"
+                ayuda="Arriba a la derecha están los títulos muy valorados y muy seguidos."
+                className="lg:col-span-2"
+              >
+                <Dispersion filas={a.oportunidades} onOpenAnime={onOpenAnime} />
+              </Panel>
+            ) : null}
+
+            {pestana === "epocas" ? (
+              <>
+                <Panel
+                  titulo="Títulos por década"
+                  ayuda="Año de estreno. Haz clic para filtrar."
+                >
+                  <Barras
+                    grupos={a.decadas}
+                    medida="n"
+                    seleccionado={filtros.decada}
+                    onSelect={(d) => alternar("decada", d)}
+                  />
+                </Panel>
+                <Panel
+                  titulo="Estudios con más títulos"
+                  ayuda="Los 8 primeros de la selección."
+                >
+                  <Barras grupos={a.estudios.slice(0, 8)} medida="n" />
+                </Panel>
+              </>
+            ) : null}
+
+            {pestana === "indice" ? (
+              <Panel
+                titulo="Índice de oportunidad"
+                ayuda="De 0 a 100: combina la posición de cada título en audiencia y en nota. Ajusta qué pesa más."
+                className="lg:col-span-2"
+              >
+                <div className="flex flex-wrap items-center gap-4 mb-4">
+                  <label className="flex flex-wrap items-center gap-3 text-sm">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={10}
+                      value={peso}
+                      onChange={(e) => setPeso(Number(e.target.value))}
+                      className="w-48 accent-[#ff5c7a]"
+                    />
+                    Audiencia {peso} % · Nota {100 - peso} %
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => descargarCsv(a.oportunidades)}
+                    className="sm:ml-auto px-3.5 py-2 rounded-[10px] border border-[#2f2944] hover:border-[#ff5c7a] text-sm font-semibold"
+                  >
+                    Descargar CSV
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm min-w-[560px]">
+                    <thead className="text-[#9a94b0]">
+                      <tr className="border-b border-[#2f2944]">
+                        <th className="text-left font-semibold py-2">Anime</th>
+                        <th className="text-right font-semibold">Índice</th>
+                        <th className="text-right font-semibold">Nota</th>
+                        <th className="text-right font-semibold">Audiencia</th>
+                        <th className="text-right font-semibold">Año</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Panel>
+                    </thead>
+                    <tbody className="tabular-nums">
+                      {a.oportunidades.slice(0, 12).map((o) => (
+                        <tr key={o.id} className="border-b border-[#2f2944]/60">
+                          <td className="py-2 pr-3">
+                            <button
+                              type="button"
+                              onClick={() => onOpenAnime(o.id)}
+                              className="text-left hover:text-[#ff5c7a] hover:underline"
+                            >
+                              {o.titulo}
+                            </button>
+                          </td>
+                          <td className="text-right font-bold">{o.indice}</td>
+                          <td className="text-right">
+                            {o.nota == null ? "-" : formatearDecimal(o.nota)}
+                          </td>
+                          <td className="text-right">
+                            {formatearMiles(o.audiencia ?? 0)}
+                          </td>
+                          <td className="text-right">{o.anio ?? "-"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Panel>
+            ) : null}
           </div>
         </>
       )}
@@ -557,8 +713,8 @@ export function DashboardView({
         {datos?.actualizadoEn
           ? `, actualizado el ${new Date(datos.actualizadoEn).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}`
           : ""}
-        . La audiencia son {datos?.definicionAudiencia}: mide interés, no ventas.
-        Un título puede tener varios géneros.
+        . La audiencia son {datos?.definicionAudiencia}: mide interés, no
+        ventas. Un título puede tener varios géneros.
       </p>
     </div>
   );

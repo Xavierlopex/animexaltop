@@ -11,7 +11,7 @@
 | Funcionalidad | Descripción |
 | :--- | :--- |
 | **Podio Top 3 y Ranking completo** | Muestra los 3 animes mejor valorados en el podio y un ranking paginado de 20 en 20 con carga progresiva en segundo plano y caché de 24 horas en memoria. |
-| **Dashboard de oportunidades** | Cuadro de mando interactivo ([/#dashboard](https://animexaltop.ai.studio/#dashboard)): indicadores, géneros, décadas, estudios, dispersión nota-audiencia, índice de oportunidad con pesos ajustables, conclusiones automáticas, interpretación con Gemini y descarga en CSV. |
+| **Dashboard de oportunidades** | Se abre con el botón de la portada. Cuadro de mando interactivo por pestañas ([/#dashboard](https://animexaltop.ai.studio/#dashboard)): indicadores, géneros, décadas, estudios, dispersión nota-audiencia, índice de oportunidad con pesos ajustables, conclusiones automáticas, interpretación con Gemini y descarga en CSV. |
 | **Buscador, filtros y ordenación** | Búsqueda en tiempo real por título, filtro por géneros traducidos al español y ordenación por mejor nota, popularidad o año de estreno. |
 | **Recomendaciones *«Si te gusta X»*** | Calcula los 6 animes más afines por similitud de géneros, temas, demografía y estudio de animación, evitando repetir temporadas de la misma saga. |
 | **Ficha modal y merchandising** | Al seleccionar un anime se muestra su ficha completa, tráiler, recomendaciones y la sección *«Llévate algo de [anime]»* con sus 5 artículos (Sudadera con tallas S/M/L/XL, Póster, Manga Tomo 1, Jarra y Mochila). |
