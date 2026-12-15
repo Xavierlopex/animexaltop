@@ -50,7 +50,7 @@ export interface Analisis {
 }
 
 export const PESO_AUDIENCIA = 60;
-export const MIN_TITULOS_GRUPO = 5;
+export const MIN_TITULOS_GRUPO = 10;
 
 export const familiaFormato = (tipo: string | null): string =>
   tipo === "TV" ? "Serie TV" : tipo === "Movie" ? "Película" : "Otros";
